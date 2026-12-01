@@ -1,0 +1,23 @@
+plugins {
+    id("com.android.application") version "8.13.2"
+    id("org.jetbrains.kotlin.android") version "2.2.21"
+}
+android {
+    namespace = "dev.samples.pet"
+    compileSdk { version = release(36) { minorApiLevel = 1 } }
+    buildToolsVersion = "36.1.0"
+    defaultConfig {
+        applicationId = "dev.samples.pet"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
+    }
+}
+
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
+    }
+}
