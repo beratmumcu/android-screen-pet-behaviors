@@ -1,0 +1,9 @@
+# Screen Pet Behaviors
+
+A small Android demo of the movement loop behind PixelBuddy. A circle with a directional eye greets, waits, walks, bumps into an edge and turns around. Tap **Dance** for a five-second dance, **Sleep** to pause, or **Wake** to restart the greeting.
+
+`PetMotion.kt` owns timing, normalized position and transitions. `MainActivity.kt` renders those values inside the activity. The demo uses a shape drawn on Canvas and requires no overlay permission.
+
+## Run
+
+Open this directory in Android Studio with JDK 17 or later, Android SDK Platform 36.1 and Build Tools 36.1.0. Use Gradle 8.13, sync the project and run on an Android 7.0 (API 24) or newer device. With Gradle 8.13 on your PATH you can also run `gradle assembleDebug` and install the APK from `build/outputs/apk/debug/`.
