@@ -1,6 +1,6 @@
 # Screen Pet Behaviors
 
-A small Android demo of the movement loop behind PixelBuddy. A circle with a directional eye greets, waits, walks, bumps into an edge and turns around. Tap **Dance** for a five-second dance, **Sleep** to pause, or **Wake** to restart the greeting.
+A small Android demo of the movement loop behind PixelBuddy. A circle with a directional eye greets, waits, walks, bumps into an edge and turns around. Tap **Dance** for a five-second dance, **Sleep** to pause, or **Wake** to restart the greeting. Tap the pet for a hop, drag it horizontally and release for a landing pose, or choose **Play** to bounce with a toy. Every third idle visit triggers a short breathing motion.
 
 `PetMotion.kt` owns timing, normalized position and transitions. `MainActivity.kt` renders those values inside the activity. The demo uses a shape drawn on Canvas and requires no overlay permission.
 
