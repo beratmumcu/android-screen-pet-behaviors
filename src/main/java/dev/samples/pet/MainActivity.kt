@@ -1,9 +1,11 @@
 package dev.samples.pet
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -24,16 +26,46 @@ class MainActivity : Activity() {
         for ((label, state) in listOf("Play" to Behavior.PLAY, "Dance" to Behavior.DANCE, "Sleep" to Behavior.SLEEP, "Wake" to Behavior.GREET)) {
             layout.addView(Button(this).apply {
                 text = label
-                setOnClickListener { stage.motion.enter(state); stage.restartClock() }
+                setOnClickListener { stage.enter(state) }
             })
         }
+        layout.addView(Button(this).apply {
+            text = "Play together"
+            setOnClickListener { stage.playTogether() }
+        })
         setContentView(layout)
     }
-    override fun onResume() { super.onResume(); stage.restartClock() }
+    override fun onResume() {
+        super.onResume()
+        stage.restartClock()
+    }
+
+    override fun onPause() {
+        stage.cancelTogether()
+        super.onPause()
+    }
 }
 
 private class Stage(context: Context) : View(context) {
-    val motion = PetMotion()
+    private val motion = PetMotion()
+    private var sharedScene: SharedBallScene? = null
+
+    fun enter(behavior: Behavior) {
+        sharedScene = null
+        motion.enter(behavior)
+        restartClock()
+    }
+
+    fun playTogether() {
+        val reduceMotion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !ValueAnimator.areAnimatorsEnabled()
+        sharedScene = SharedBallScene(reduceMotion)
+        restartClock()
+    }
+
+    fun cancelTogether() {
+        if (sharedScene != null) enter(Behavior.IDLE)
+    }
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     private var previous = 0L
@@ -49,12 +81,15 @@ private class Stage(context: Context) : View(context) {
 
     override fun performClick(): Boolean {
         super.performClick()
-        motion.enter(Behavior.TAP)
-        restartClock()
+        if (sharedScene != null) cancelTogether() else enter(Behavior.TAP)
         return true
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (sharedScene != null) {
+            if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val x = radius + motion.position * travel
@@ -92,8 +127,20 @@ private class Stage(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val now = SystemClock.uptimeMillis()
-        if (!touching) motion.advance(((now - previous) / 1000f).coerceIn(0f, 0.08f))
+        val seconds = ((now - previous) / 1000f).coerceIn(0f, 0.08f)
         previous = now
+        val scene = sharedScene
+        if (scene != null) {
+            val frame = scene.advance(seconds)
+            if (frame != null) {
+                drawTogether(canvas, frame)
+                postInvalidateOnAnimation()
+                return
+            }
+            sharedScene = null
+            motion.enter(Behavior.IDLE)
+        }
+        if (!touching) motion.advance(seconds)
         val x = radius + motion.position * travel
         val wave = sin(now / 100.0).toFloat()
         val bounce = when (motion.state) {
@@ -121,4 +168,37 @@ private class Stage(context: Context) : View(context) {
         canvas.drawText(motion.state.name, 16f * density, height * 0.25f, pen)
         if (!touching && motion.state != Behavior.SLEEP) postInvalidateOnAnimation()
     }
+
+    private fun drawTogether(canvas: Canvas, frame: PassFrame) {
+        val ground = height * .55f
+        val firstX = radius + travel * .26f
+        val secondX = radius + travel * .74f
+        val firstLift = if (frame.phase == PassPhase.OUTBOUND || frame.phase == PassPhase.GREET) radius * .22f else 0f
+        val secondLift = if (frame.phase == PassPhase.RECEIVE || frame.phase == PassPhase.RETURN) radius * .22f else 0f
+        drawActor(canvas, firstX, ground - firstLift, 1, 0xff265b67.toInt())
+        drawActor(canvas, secondX, ground - secondLift, -1, 0xff674d87.toInt())
+        frame.ballX?.let { position ->
+            pen.color = 0xffbf571a.toInt()
+            canvas.drawCircle(radius + travel * position, ground + radius * (.65f - frame.ballLift), radius * .28f, pen)
+        }
+        val caption = when (frame.phase) {
+            PassPhase.PREPARE -> "Ready"
+            PassPhase.OUTBOUND -> "Pass"
+            PassPhase.RECEIVE -> "Receive"
+            PassPhase.RETURN -> "Return"
+            PassPhase.FINISH -> "Done"
+            PassPhase.GREET -> "Greeting"
+        }
+        pen.color = 0xff202020.toInt()
+        pen.textSize = 18f * density
+        canvas.drawText(caption, 16f * density, height * .25f, pen)
+    }
+
+    private fun drawActor(canvas: Canvas, x: Float, y: Float, direction: Int, color: Int) {
+        pen.color = color
+        canvas.drawCircle(x, y, radius, pen)
+        pen.color = -1
+        canvas.drawCircle(x + direction * radius * .45f, y - radius * .25f, radius * .12f, pen)
+    }
+
 }
