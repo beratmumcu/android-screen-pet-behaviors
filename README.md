@@ -1,13 +1,42 @@
 # Screen Pet Behaviors
 
-A small Android demo of the movement loop behind PixelBuddy. A circle with a directional eye greets, waits, walks, bumps into an edge and turns around. Tap **Dance** for a five-second dance, **Sleep** to pause, or **Wake** to restart the greeting. Tap the pet for a hop, drag it horizontally and release for a landing pose, or choose **Play** to bounce with a toy. Every third idle visit triggers a short breathing motion.
+[![Android checks](https://github.com/beratmumcu/android-screen-pet-behaviors/actions/workflows/android.yml/badge.svg)](https://github.com/beratmumcu/android-screen-pet-behaviors/actions/workflows/android.yml)
 
-`PetMotion.kt` owns timing, normalized position and transitions. `MainActivity.kt` renders those values inside the activity. The demo uses a shape drawn on Canvas and requires no overlay permission.
+An Android Canvas playground for a roaming pet and two-actor scenes. The app draws the characters and props from simple shapes. It runs inside one activity and requires no overlay, network or storage permissions.
 
-## Two characters, one ball
+## Try the demo
 
-Choose **Play together** to see a preparation pose, an outbound pass, a receive pose and a return pass. The two circles share a single ball animated by the scene clock in SharedBallScene.kt. Tap the stage or choose another behavior to cancel the scene. Leaving the activity also clears it. On Android 8.0 or later, disabling system animations switches the scene to a brief greeting.
+Tap the pet to hop. Drag it horizontally, then release for a landing pose. The idle loop includes walking, edge turns and a breathing motion. Use **Play**, **Dance**, **Sleep** and **Wake** to interrupt the loop.
 
-## Run
+| Two-actor control | What to watch |
+| --- | --- |
+| Ball | The actors pass a single ball out and back. The catch starts on arrival. |
+| Leaf | A leaf follows a slower, fluttering arc between the same actors. |
+| Cushion | Both actors settle on one stationary cushion before celebrating. |
 
-Open this directory in Android Studio with JDK 17 or later, Android SDK Platform 36.1 and Build Tools 36.1.0. Use Gradle 8.13, sync the project and run on an Android 7.0 (API 24) or newer device. Run ./gradlew testDebugUnitTest for the scene tests, or `gradle assembleDebug` and install the APK from `build/outputs/apk/debug/`.
+Tap the stage, choose another action or leave the activity to clear a duet. On Android 8.0 and later, disabled system animators replace duets with a brief greeting without a prop.
+
+## Build and run
+
+Clone with submodules so Gradle can resolve the [Kotlin Duo Scene Engine](https://github.com/beratmumcu/kotlin-duo-scene-engine) at the exact revision used by this sample.
+
+```sh
+git clone --recurse-submodules https://github.com/beratmumcu/android-screen-pet-behaviors.git
+cd android-screen-pet-behaviors
+./gradlew testDebugUnitTest assembleDebug lintDebug
+```
+
+For an existing clone, run `git submodule update --init --recursive` after pulling. A source ZIP does not include the engine. On Windows use `gradlew.bat`.
+
+Use JDK 17 or 21, Android SDK Platform 36.1 and Build Tools 36.1.0. Open this directory in Android Studio or install the debug APK from `build/outputs/apk/debug/` on Android 7.0 (API 24) or later.
+
+## How the pieces fit
+
+- [PetMotion](src/main/java/dev/samples/pet/PetMotion.kt) owns the single pet's movement and behavior transitions.
+- [DuoTimeline](src/main/java/dev/samples/pet/DuoTimeline.kt) implements the engine's Stage interface. It interpolates positions between frames and reports arrival to the player.
+- [MainActivity](src/main/java/dev/samples/pet/MainActivity.kt) handles touch, drawing and lifecycle cancellation.
+- [Adapter tests](src/test/java/dev/samples/pet/DuoTimelineTest.kt) exercise both flight paths, stationary rest, cancellation and reduced motion without a device.
+
+The engine is a pinned Git submodule consumed through Gradle's `includeBuild`. To try a different script, adjust the scene passed to `player.play` in DuoTimeline. The engine validates the pass order and timing before replacing the current run.
+
+Adapted from PixelBuddy. [MIT license](LICENSE).

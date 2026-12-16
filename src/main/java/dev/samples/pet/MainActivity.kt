@@ -11,6 +11,8 @@ import android.os.SystemClock
 import android.view.View
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import dev.beratmumcu.duo.Move
+import dev.beratmumcu.duo.Prop
 import kotlin.math.abs
 import android.widget.Button
 import android.widget.LinearLayout
@@ -23,16 +25,27 @@ class MainActivity : Activity() {
         stage = Stage(this)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
-        for ((label, state) in listOf("Play" to Behavior.PLAY, "Dance" to Behavior.DANCE, "Sleep" to Behavior.SLEEP, "Wake" to Behavior.GREET)) {
-            layout.addView(Button(this).apply {
-                text = label
-                setOnClickListener { stage.enter(state) }
-            })
+        layout.setOnApplyWindowInsetsListener { view, insets ->
+            @Suppress("DEPRECATION")
+            view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            insets
         }
-        layout.addView(Button(this).apply {
-            text = "Play together"
-            setOnClickListener { stage.playTogether() }
-        })
+        fun row(vararg actions: Pair<String, () -> Unit>) {
+            val buttons = LinearLayout(this)
+            for ((label, action) in actions) {
+                buttons.addView(Button(this).apply {
+                    text = label
+                    isAllCaps = false
+                    setOnClickListener { action() }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            layout.addView(buttons)
+        }
+        row("Play" to { stage.enter(Behavior.PLAY) }, "Dance" to { stage.enter(Behavior.DANCE) },
+            "Sleep" to { stage.enter(Behavior.SLEEP) }, "Wake" to { stage.enter(Behavior.GREET) })
+        row("Ball" to { stage.playTogether(Prop.BALL) }, "Leaf" to { stage.playTogether(Prop.LEAF) },
+            "Cushion" to { stage.playTogether(Prop.CUSHION) })
         setContentView(layout)
     }
     override fun onResume() {
@@ -48,23 +61,25 @@ class MainActivity : Activity() {
 
 private class Stage(context: Context) : View(context) {
     private val motion = PetMotion()
-    private var sharedScene: SharedBallScene? = null
+    private val duo = DuoTimeline()
 
     fun enter(behavior: Behavior) {
-        sharedScene = null
+        duo.stop()
         motion.enter(behavior)
         restartClock()
     }
 
-    fun playTogether() {
+    fun playTogether(prop: Prop) {
         val reduceMotion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !ValueAnimator.areAnimatorsEnabled()
-        sharedScene = SharedBallScene(reduceMotion)
+        touching = false
+        dragging = false
+        duo.play(prop, reduceMotion)
         restartClock()
     }
 
     fun cancelTogether() {
-        if (sharedScene != null) enter(Behavior.IDLE)
+        if (duo.running) enter(Behavior.IDLE)
     }
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
@@ -77,16 +92,16 @@ private class Stage(context: Context) : View(context) {
     private var touching = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
-    init { isClickable = true }
+    init { isClickable = true; contentDescription = "Pet stage. Tap to hop or cancel a duet." }
 
     override fun performClick(): Boolean {
         super.performClick()
-        if (sharedScene != null) cancelTogether() else enter(Behavior.TAP)
+        if (duo.running) cancelTogether() else enter(Behavior.TAP)
         return true
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (sharedScene != null) {
+        if (duo.running) {
             if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
             return true
         }
@@ -129,15 +144,13 @@ private class Stage(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         val seconds = ((now - previous) / 1000f).coerceIn(0f, 0.08f)
         previous = now
-        val scene = sharedScene
-        if (scene != null) {
-            val frame = scene.advance(seconds)
-            if (frame != null) {
-                drawTogether(canvas, frame)
+        if (duo.running) {
+            duo.advance((seconds * 1000).toLong())
+            if (duo.running) {
+                drawTogether(canvas)
                 postInvalidateOnAnimation()
                 return
             }
-            sharedScene = null
             motion.enter(Behavior.IDLE)
         }
         if (!touching) motion.advance(seconds)
@@ -169,36 +182,62 @@ private class Stage(context: Context) : View(context) {
         if (!touching && motion.state != Behavior.SLEEP) postInvalidateOnAnimation()
     }
 
-    private fun drawTogether(canvas: Canvas, frame: PassFrame) {
+    private fun drawTogether(canvas: Canvas) {
         val ground = height * .55f
-        val firstX = radius + travel * .26f
-        val secondX = radius + travel * .74f
-        val firstLift = if (frame.phase == PassPhase.OUTBOUND || frame.phase == PassPhase.GREET) radius * .22f else 0f
-        val secondLift = if (frame.phase == PassPhase.RECEIVE || frame.phase == PassPhase.RETURN) radius * .22f else 0f
-        drawActor(canvas, firstX, ground - firstLift, 1, 0xff265b67.toInt())
-        drawActor(canvas, secondX, ground - secondLift, -1, 0xff674d87.toInt())
-        frame.ballX?.let { position ->
-            pen.color = 0xffbf571a.toInt()
-            canvas.drawCircle(radius + travel * position, ground + radius * (.65f - frame.ballLift), radius * .28f, pen)
+        val r = radius
+        val x = radius + travel * duo.position
+        val y = ground + r * (.65f - duo.lift)
+        when (duo.prop) {
+            Prop.BALL -> {
+                pen.color = 0xffbf571a.toInt()
+                canvas.drawCircle(x, y, r * .28f, pen)
+            }
+            Prop.LEAF -> {
+                canvas.save()
+                canvas.rotate(-35f + 75f * duo.progress, x, y)
+                pen.color = 0xff358453.toInt()
+                canvas.drawOval(x - r * .45f, y - r * .2f, x + r * .45f, y + r * .2f, pen)
+                pen.color = 0xffd8f2ae.toInt()
+                pen.strokeWidth = density
+                canvas.drawLine(x - r * .38f, y, x + r * .26f, y, pen)
+                canvas.restore()
+            }
+            Prop.CUSHION -> {
+                pen.color = 0xffb24762.toInt()
+                canvas.drawRoundRect(width * .15f, ground + r * .55f, width * .85f,
+                    ground + r * 1.3f, r, r, pen)
+            }
+            Prop.NONE -> Unit
         }
-        val caption = when (frame.phase) {
-            PassPhase.PREPARE -> "Ready"
-            PassPhase.OUTBOUND -> "Pass"
-            PassPhase.RECEIVE -> "Receive"
-            PassPhase.RETURN -> "Return"
-            PassPhase.FINISH -> "Done"
-            PassPhase.GREET -> "Greeting"
-        }
+        drawActor(canvas, radius + travel * .22f, ground, 1, 0xff265b67.toInt(), duo.first)
+        drawActor(canvas, radius + travel * .78f, ground, -1, 0xff674d87.toInt(), duo.second)
         pen.color = 0xff202020.toInt()
-        pen.textSize = 18f * density
-        canvas.drawText(caption, 16f * density, height * .25f, pen)
+        pen.textSize = 16f * density
+        canvas.drawText(duo.first.name + "  /  " + duo.second.name, 16f * density, height * .22f, pen)
     }
 
-    private fun drawActor(canvas: Canvas, x: Float, y: Float, direction: Int, color: Int) {
+    private fun drawActor(canvas: Canvas, x: Float, y: Float, direction: Int, color: Int, move: Move) {
+        val wave = sin(duo.progress * Math.PI).toFloat()
+        val lift = when (move) {
+            Move.PASS -> .55f * wave
+            Move.CATCH -> .25f * wave
+            Move.CELEBRATE -> .65f * wave
+            Move.GREET -> if (duo.reduced) 0f else .15f * wave
+            else -> 0f
+        }
+        canvas.save()
+        canvas.translate(x, y - lift * radius)
+        if (move == Move.REST) canvas.scale(1.1f, .7f)
         pen.color = color
-        canvas.drawCircle(x, y, radius, pen)
+        canvas.drawCircle(0f, 0f, radius, pen)
         pen.color = -1
-        canvas.drawCircle(x + direction * radius * .45f, y - radius * .25f, radius * .12f, pen)
+        val eye = direction * radius * .45f
+        if (move == Move.REST) {
+            pen.strokeWidth = 2 * density
+            canvas.drawLine(eye - radius * .16f, 0f, eye + radius * .16f, 0f, pen)
+        } else {
+            canvas.drawCircle(eye, -radius * .25f, radius * .12f, pen)
+        }
+        canvas.restore()
     }
-
 }
