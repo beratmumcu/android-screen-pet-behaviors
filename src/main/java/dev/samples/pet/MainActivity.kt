@@ -54,7 +54,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        stage.cancelTogether()
+        stage.pause()
         super.onPause()
     }
 }
@@ -62,16 +62,32 @@ class MainActivity : Activity() {
 private class Stage(context: Context) : View(context) {
     private val motion = PetMotion()
     private val duo = DuoTimeline()
+    private var reaction: Reaction? = null
+    private var reactionStart = 0L
+
+    private fun showReaction(behavior: Behavior, now: Long = SystemClock.uptimeMillis()) {
+        reaction = Reaction.forBehavior(behavior)
+        reactionStart = now
+    }
+
+    fun pause() {
+        cancelTogether()
+        reaction = null
+    }
+
+    private fun reducedMotion() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        !ValueAnimator.areAnimatorsEnabled()
 
     fun enter(behavior: Behavior) {
         duo.stop()
         motion.enter(behavior)
+        showReaction(behavior)
         restartClock()
     }
 
     fun playTogether(prop: Prop) {
-        val reduceMotion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !ValueAnimator.areAnimatorsEnabled()
+        val reduceMotion = reducedMotion()
+        reaction = null
         touching = false
         dragging = false
         duo.play(prop, reduceMotion)
@@ -153,7 +169,9 @@ private class Stage(context: Context) : View(context) {
             }
             motion.enter(Behavior.IDLE)
         }
+        val before = motion.state
         if (!touching) motion.advance(seconds)
+        if (motion.state != before) showReaction(motion.state, now)
         val x = radius + motion.position * travel
         val wave = sin(now / 100.0).toFloat()
         val bounce = when (motion.state) {
@@ -179,7 +197,16 @@ private class Stage(context: Context) : View(context) {
         pen.color = 0xff202020.toInt()
         pen.textSize = 18f * density
         canvas.drawText(motion.state.name, 16f * density, height * 0.25f, pen)
-        if (!touching && motion.state != Behavior.SLEEP) postInvalidateOnAnimation()
+        val cue = reaction
+        val progress = cue?.let { reactionProgress(it, reactionStart, now) }
+        if (cue != null && progress != null && !touching) {
+            canvas.save()
+            canvas.translate(x - radius, y - 2 * radius)
+            canvas.scale(radius / 24f, radius / 24f)
+            drawReaction(canvas, pen, cue, progress, reducedMotion())
+            canvas.restore()
+        }
+        if (!touching && (motion.state != Behavior.SLEEP || progress != null)) postInvalidateOnAnimation()
     }
 
     private fun drawTogether(canvas: Canvas) {

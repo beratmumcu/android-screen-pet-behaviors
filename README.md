@@ -20,6 +20,10 @@ Tap the pet to hop. Drag it horizontally, then release for a landing pose. The i
 
 Tap the stage, choose another action or leave the activity to clear a duet. On Android 8.0 and later, disabled system animators replace duets with a brief greeting without a prop.
 
+## Pixel reactions
+
+Tap the pet for a heart, choose **Dance** for a music note, **Play** for a sparkle, or **Sleep** for a short sleeping cue. An edge turn briefly shows an alert. The cues are drawn on the existing Canvas and expire automatically. With system animators disabled on Android 8.0 or later, the cue stays in place until it fades.
+
 ## Build and run
 
 Clone with submodules so Gradle can resolve the [Kotlin Duo Scene Engine](https://github.com/beratmumcu/kotlin-duo-scene-engine) at the exact revision used by this sample.
