@@ -4,6 +4,10 @@
 
 An Android Canvas playground for a roaming pet and two-actor scenes. The app draws the characters and props from simple shapes. It runs inside one activity and requires no overlay, network or storage permissions.
 
+![Two actors pass a ball and a leaf in turn, then rest on a cushion.](docs/duo-demo.gif)
+
+The illustration follows the demo’s actual playback state for the Ball, Leaf and Cushion controls.
+
 ## Try the demo
 
 Tap the pet to hop. Drag it horizontally, then release for a landing pose. The idle loop includes walking, edge turns and a breathing motion. Use **Play**, **Dance**, **Sleep** and **Wake** to interrupt the loop.
